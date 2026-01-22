@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Celestial Embers</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;500&family=Cormorant+Garamond:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #020205; /* 深い夜の色 */
+            cursor: none;
+            font-family: 'Shippori Mincho', serif;
+        }
+        canvas {
+            display: block;
+        }
+        
+        /* タイトルレイヤー */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            animation: titleFade 6s forwards;
+            z-index: 20;
+        }
+        
+        .title {
+            color: rgba(255, 220, 180, 0.7);
+            font-size: 1.5rem;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            font-weight: 300;
+            text-shadow: 0 0 20px rgba(255, 100, 50, 0.4);
+            font-family: 'Cormorant Garamond', serif;
+            font-style: italic;
+        }
+
+        @keyframes titleFade {
+            0% { opacity: 0; transform: scale(0.95); }
+            20% { opacity: 1; transform: scale(1); }
+            80% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(1.05); }
+        }
+
+        /* 名言レイヤー */
+        #quote-layer {
+            position: absolute;
+            top: 45%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 800px;
+            text-align: center;
+            pointer-events: none;
+            z-index: 15;
+            /* 文字が光に溶け込む演出 */
+            mix-blend-mode: plus-lighter;
+        }
+
+        /* 名言コンテナ */
+        .quote-container {
+            opacity: 0;
+            transform: translateY(15px);
+            /* じんわり表示するための長いtransition */
+            transition: opacity 3s ease-in-out, transform 4s ease-out;
+        }
+        
+        .quote-container.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* 名言本文 */
+        .quote-text {
+            font-size: 1.2rem;
+            line-height: 2;
+            color: rgba(255, 255, 255, 0.95);
+            letter-spacing: 0.15em; /* 文字間を広げて格調高く */
+            text-shadow: 0 0 15px rgba(255, 200, 255, 0.4), 0 0 30px rgba(100, 200, 255, 0.2);
+            margin-bottom: 1.5rem;
+            font-weight: 500;
+        }
+
+        /* 著者名 */
+        .quote-author {
+            font-size: 0.9rem;
+            color: rgba(255, 220, 180, 0.8); /* 少し金色がかった色 */
+            letter-spacing: 0.1em;
+            font-family: 'Cormorant Garamond', 'Shippori Mincho', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+        }
+
+        /* 著者の前の装飾線 */
+        .quote-author::before, .quote-author::after {
+            content: '';
+            display: block;
+            width: 30px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 220, 180, 0.5), transparent);
+        }
+
+        @media (min-width: 768px) {
+            .quote-text { font-size: 1.8rem; }
+            .quote-author { font-size: 1.1rem; }
+        }
+
+        /* カーソル */
+        #cursor-light {
+            position: fixed;
+            width: 400px;
+            height: 400px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 150, 50, 0.12) 0%, rgba(0,0,0,0) 70%);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            mix-blend-mode: screen;
+            z-index: 10;
+            transition: width 0.3s, height 0.3s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <h1 class="title">Celestial Embers</h1>
+    </div>
+
+    <div id="quote-layer">
+        <!-- 名言がここに挿入されます -->
+    </div>
+
+    <div id="cursor-light"></div>
+    <canvas id="mainCanvas"></canvas>
+
+    <script>
+        /**
+         * Celestial Embers - Great Minds Edition
+         */
+        
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const cursorLight = document.getElementById('cursor-light');
+        const quoteLayer = document.getElementById('quote-layer');
+
+        let width, height;
+        let particles = [];
+        let mouse = { x: -1000, y: -1000, active: false };
+        let time = 0;
+        let flashOpacity = 0;
+
+        // 偉人の名言リスト
+        const QUOTES = [
+            {
+                text: "困難の中に、機会がある。",
+                author: "Albert Einstein"
+            },
+            {
+                text: "下を向いていたら、\n虹を見つけることはできないよ。",
+                author: "Charlie Chaplin"
+            },
+            {
+                text: "あなたの心が正しいと思うことをしなさい。\nどちらにせよ批判されるのだから。",
+                author: "Eleanor Roosevelt"
+            },
+            {
+                text: "夢を求め続ける勇気さえあれば、\nすべての夢は必ず実現できる。",
+                author: "Walt Disney"
+            },
+            {
+                text: "顔をいつも太陽のほうに向けていなさい。\n影なんて見なくてもすむわ。",
+                author: "Helen Keller"
+            },
+            {
+                text: "何事も達成するまでは、\n不可能に見えるものである。",
+                author: "Nelson Mandela"
+            },
+            {
+                text: "焦るな。でも、休むな。",
+                author: "Johann Wolfgang von Goethe"
+            },
+            {
+                text: "明日死ぬかのように生きよ。\n永遠に生きるかのように学べ。",
+                author: "Mahatma Gandhi"
+            },
+            {
+                text: "シンプルであることは、\n究極の洗練だ。",
+                author: "Leonardo da Vinci"
+            },
+            {
+                text: "唯一の真の知恵とは、\n自分が無知であることを知ることにある。",
+                author: "Socrates"
+            },
+            {
+                text: "やってしまった後悔はだんだん小さくなるが、\nやらなかった後悔はだんだん大きくなる。",
+                author: "林 真理子"
+            },
+            {
+                text: "速度を上げるばかりが、\n人生ではない。",
+                author: "Mahatma Gandhi"
+            }
+        ];
+
+        class Particle {
+            constructor(isSpark = false, x, y, burstType = 'normal') {
+                this.reset(isSpark, x, y, burstType);
+            }
+
+            reset(isSpark = false, startX, startY, burstType) {
+                this.flickerOffset = Math.random() * Math.PI * 2; 
+                this.flickerSpeed = Math.random() * 0.5 + 0.5;
+
+                if (isSpark) {
+                    this.x = startX;
+                    this.y = startY;
+                    
+                    const angle = Math.random() * Math.PI * 2;
+                    let speed;
+                    if (burstType === 'big') {
+                        speed = Math.random() * 8 + 2;
+                    } else {
+                        speed = Math.random() * 5 + 1;
+                    }
+
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed;
+                    
+                    this.friction = 0.92; 
+                    this.gravity = 0.08;
+
+                    this.life = Math.random() * 60 + 40;
+                    this.size = Math.random() * 3 + 2;
+                    
+                    this.baseHue = Math.random() < 0.5 ? 30 + Math.random() * 40 : 200 + Math.random() * 50;
+                    this.saturation = 100;
+                    this.lightness = 100;
+                    
+                } else {
+                    this.friction = 0.99;
+                    this.gravity = -0.005;
+
+                    if (Math.random() < 0.4) {
+                        this.x = Math.random() * width;
+                        this.y = Math.random() * height;
+                        this.vy = -(Math.random() * 0.5 + 0.1); 
+                        this.life = Math.random() * 300 + 200; 
+                    } else {
+                        this.x = Math.random() * width;
+                        this.y = height + Math.random() * 50;
+                        this.vy = -(Math.random() * 1.2 + 0.3); 
+                        this.life = Math.random() * 200 + 100;
+                    }
+
+                    this.vx = (Math.random() - 0.5) * 0.8; 
+                    this.size = Math.random() * 2.5; 
+                    
+                    const rand = Math.random();
+                    if (rand > 0.90) this.hue = 200 + Math.random() * 60; 
+                    else if (rand > 0.6) this.hue = 40 + Math.random() * 20;  
+                    else this.hue = 330 + Math.random() * 40; 
+                    if (this.hue > 360) this.hue -= 360;
+                }
+                
+                this.maxLife = this.life;
+                this.isSpark = isSpark;
+            }
+
+            update() {
+                if (!this.isSpark) {
+                    const angle = Math.cos(this.x * 0.003 + time * 0.3) * Math.PI + 
+                                  Math.sin(this.y * 0.003 + time * 0.1) * Math.PI;
+                    this.vx += Math.cos(angle) * 0.02;
+                    this.vy += Math.sin(angle) * 0.02 - 0.005; 
+
+                    if (mouse.active) {
+                        const dx = this.x - mouse.x;
+                        const dy = this.y - mouse.y;
+                        const dist = Math.sqrt(dx*dx + dy*dy);
+                        if (dist < 250) {
+                            const force = (250 - dist) / 250;
+                            const angleToMouse = Math.atan2(dy, dx);
+                            this.vx += Math.cos(angleToMouse) * force * 0.3;
+                            this.vy += Math.sin(angleToMouse) * force * 0.3;
+                        }
+                    }
+                    
+                    const speed = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
+                    if (speed > 1.5) {
+                        this.vx *= 0.95;
+                        this.vy *= 0.95;
+                    }
+
+                } else {
+                    this.vx *= this.friction;
+                    this.vy *= this.friction;
+                    this.vy += this.gravity;
+
+                    if (this.lightness > 50) this.lightness -= 2;
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= 1;
+
+                if (this.life <= 0 || 
+                    (this.y < -100 && !this.isSpark) || 
+                    (this.x < -100 || this.x > width + 100)) {
+                    if (!this.isSpark) this.reset(false);
+                }
+            }
+
+            draw() {
+                let alpha = 1;
+                const lifeRatio = Math.max(0, Math.min(1, this.life / this.maxLife));
+
+                if (this.isSpark) {
+                    alpha = Math.pow(lifeRatio, 1.5);
+                } else {
+                    if (this.life > this.maxLife * 0.8) {
+                        alpha = (this.maxLife - this.life) / (this.maxLife * 0.2);
+                    } else if (this.life < this.maxLife * 0.3) {
+                        alpha = this.life / (this.maxLife * 0.3);
+                    }
+                }
+                
+                if (isNaN(alpha)) alpha = 0;
+                alpha = Math.max(0, Math.min(1, alpha));
+
+                const flicker = Math.sin(time * 1.5 + this.flickerOffset) * 0.2 + 0.8; 
+                const currentSize = this.size * flicker * (this.isSpark ? (this.life/this.maxLife * 1.5 + 0.5) : 1);
+
+                ctx.beginPath();
+                
+                const gradient = ctx.createRadialGradient(
+                    this.x, this.y, 0,
+                    this.x, this.y, currentSize * 4
+                );
+                
+                if (this.isSpark) {
+                    gradient.addColorStop(0, `hsla(${this.baseHue}, ${this.saturation}%, 95%, ${alpha})`); 
+                    gradient.addColorStop(0.2, `hsla(${this.baseHue}, ${this.saturation}%, ${this.lightness}%, ${alpha * 0.8})`);
+                    gradient.addColorStop(1, `hsla(${this.baseHue}, ${this.saturation}%, 50%, 0)`);
+                } else {
+                    gradient.addColorStop(0, `hsla(${this.hue}, 90%, 95%, ${alpha})`); 
+                    gradient.addColorStop(0.1, `hsla(${this.hue}, 85%, 65%, ${alpha * 0.8})`);
+                    gradient.addColorStop(1, `hsla(${this.hue}, 80%, 40%, 0)`);
+                }
+
+                ctx.fillStyle = gradient;
+                ctx.arc(this.x, this.y, currentSize * 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            
+            const count = Math.min((width * height) / 350, 2000); 
+            particles = [];
+            for(let i = 0; i < count; i++) {
+                const p = new Particle();
+                p.x = Math.random() * width;
+                p.y = Math.random() * height;
+                particles.push(p);
+            }
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(2, 5, 12, 0.25)'; 
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.globalCompositeOperation = 'lighter'; 
+
+            particles = particles.filter(p => {
+                p.update();
+                p.draw();
+                return p.life > 0 || !p.isSpark;
+            });
+
+            if (flashOpacity > 0) {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.fillStyle = `rgba(255, 255, 255, ${flashOpacity})`;
+                ctx.fillRect(0, 0, width, height);
+                flashOpacity *= 0.9;
+                if (flashOpacity < 0.01) flashOpacity = 0;
+            }
+
+            ctx.globalCompositeOperation = 'source-over';
+            const gradient = ctx.createRadialGradient(width/2, height/2, height/2.5, width/2, height/2, height);
+            gradient.addColorStop(0, 'rgba(0,0,0,0)');
+            gradient.addColorStop(1, 'rgba(0,2,10,0.4)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+
+            time += 0.01;
+            requestAnimationFrame(animate);
+        }
+
+        // --- 名言表示ロジック ---
+        let lastQuoteIndex = -1;
+        let quoteTimeout = null;
+
+        function showQuote() {
+            let index;
+            do {
+                index = Math.floor(Math.random() * QUOTES.length);
+            } while (index === lastQuoteIndex && QUOTES.length > 1);
+            lastQuoteIndex = index;
+
+            const quote = QUOTES[index];
+            
+            // コンテナの中身をクリア
+            quoteLayer.innerHTML = '';
+            
+            // 名言コンテナ作成
+            const container = document.createElement('div');
+            container.className = 'quote-container';
+
+            // 本文作成（改行対応）
+            const textEl = document.createElement('div');
+            textEl.className = 'quote-text';
+            textEl.innerHTML = quote.text.replace(/\n/g, '<br>'); // 改行コードを<br>に変換
+            
+            // 著者名作成
+            const authorEl = document.createElement('div');
+            authorEl.className = 'quote-author';
+            authorEl.innerText = quote.author;
+
+            container.appendChild(textEl);
+            container.appendChild(authorEl);
+            quoteLayer.appendChild(container);
+
+            // じんわりフェードイン
+            // DOM追加直後だとtransitionが効かない場合があるため、わずかに遅らせる
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    container.classList.add('visible');
+                });
+            });
+
+            // 以前のタイマーをクリア
+            if (quoteTimeout) clearTimeout(quoteTimeout);
+
+            // ゆっくり消す (表示時間を8秒に延長)
+            quoteTimeout = setTimeout(() => {
+                container.classList.remove('visible');
+                
+                // フェードアウト完了後にDOM削除 (CSSのtransition時間 3s + 余裕)
+                setTimeout(() => {
+                    if (!container.classList.contains('visible') && container.parentNode) {
+                        container.parentNode.removeChild(container);
+                    }
+                }, 3100);
+            }, 8000); 
+        }
+
+        // --- Event Listeners ---
+
+        window.addEventListener('resize', resize);
+
+        document.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+            mouse.active = true;
+
+            cursorLight.style.left = e.clientX + 'px';
+            cursorLight.style.top = e.clientY + 'px';
+            cursorLight.style.opacity = '1';
+        });
+
+        document.addEventListener('mouseleave', () => {
+            mouse.active = false;
+            cursorLight.style.opacity = '0';
+        });
+
+        // タップ/クリック時の演出
+        document.addEventListener('mousedown', (e) => {
+            const isBigBurst = Math.random() < 0.3;
+            const particleCount = isBigBurst ? 100 : 50;
+            
+            for(let i = 0; i < particleCount; i++) {
+                particles.push(new Particle(true, e.clientX, e.clientY, isBigBurst ? 'big' : 'normal'));
+            }
+            
+            flashOpacity = 0.15; 
+            
+            cursorLight.style.transition = 'width 0.05s, height 0.05s';
+            cursorLight.style.width = '600px';
+            cursorLight.style.height = '600px';
+            cursorLight.style.background = 'radial-gradient(circle, rgba(255, 255, 255, 0.4) 0%, rgba(0,0,0,0) 70%)';
+            
+            setTimeout(() => {
+                cursorLight.style.width = '400px';
+                cursorLight.style.height = '400px';
+                cursorLight.style.background = 'radial-gradient(circle, rgba(255, 150, 50, 0.12) 0%, rgba(0,0,0,0) 70%)';
+                cursorLight.style.transition = 'width 0.5s, height 0.5s';
+            }, 100);
+
+            showQuote(); // 名言を表示
+        });
+
+        resize();
+        animate();
+
+    </script>
+</body>
+</html>
